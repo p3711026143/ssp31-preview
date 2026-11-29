@@ -1920,6 +1920,18 @@ details.infopanel.rich .ibody{padding:12px 14px 14px;display:grid;gap:12px} deta
 
 .rb-cmp.rp-line{color:var(--ink);font-style:italic}   /* the expert's one-line lesson on the end board (review, 2026-11-28) */
 
+/* x_recall on a lesson close (2026-11-28): the learner's earlier picks, each with a tick or a cross and a word - not colour alone */
+.recall{align-self:stretch;max-width:560px;margin:14px auto 6px;padding:12px 14px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface-2);text-align:start}
+.recall h3{margin:0 0 8px;font-size:16px;color:var(--navy)}
+.recall ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.recall .rc{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.recall .rc-k{flex:0 0 26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff}
+.recall .rc-ok .rc-k{background:var(--teal)} .recall .rc-no .rc-k{background:var(--red)}
+.recall .rc .ico{flex:0 0 34px;width:34px;height:34px}
+.recall .rc .ico svg,.recall .rc .ico img{width:100%;height:100%}
+.recall .rc-t{display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35}
+.recall .rc-sum{margin:10px 0 0;font-weight:700}
+
 /* ============ LAYOUT "corporate" — media-first: a solid dark bar, a white page, square-cornered controls, hairline rules.
    Colours come only from the theme variables (the client's palette): --navy = the bar, --orange = the action colour,
    --sky = rules and progress (non-text), --muted = secondary text. Solid colours; no gradients in the interface. ============ */
@@ -3383,13 +3395,20 @@ var BUILD={
     s.items.forEach(function(it,i){
       var b=el('<button class="tile" type="button" aria-pressed="false"><span class="ck"></span>'+icon(it.icon)+'<span class="nm">'+T(it.text)+'</span></button>');
       b.addEventListener('click',function(){var on=b.getAttribute('aria-pressed')==='true';if(!on&&s.x_maxPick&&Object.keys(sel).length>=s.x_maxPick)return;   /* x_maxPick (2026-11-22): no more picks than asked for */
-      b.setAttribute('aria-pressed',on?'false':'true');if(on)delete sel[i];else sel[i]=1;chk.disabled=!Object.keys(sel).length;});
+      b.setAttribute('aria-pressed',on?'false':'true');if(on)delete sel[i];else sel[i]=1;var np=Object.keys(sel).length;chk.disabled=!np||!!(s.unscored&&s.x_maxPick&&np<s.x_maxPick);});   /* a poll asks for its full pick ("Pick three") */
       grid.appendChild(b);
     });
     h.appendChild(grid);
     var fbHost=el('<div></div>');h.appendChild(fbHost);
     var chk=contBtn(U('check'),function(){
       tries++;fbHost.innerHTML='';
+      st.pick[s.id]=Object.keys(sel).map(Number).sort(function(a,b){return a-b;});   /* the picks, saved with the SCORM state, for a later x_recall card (user, 2026-11-28) */
+      if(s.unscored){   /* an unscored poll (user, 2026-11-28, SSP 2.2 0.2): no right or wrong - any pick moves on, with the neutral note, picks kept as chosen */
+        grid.querySelectorAll('.tile').forEach(function(t){t.disabled=true;});
+        chk.style.display='none';
+        fbHost.appendChild(fb('tip','',T(s.x_feedbackCorrect||s.feedbackCorrect)||''));
+        cont(s,h);svin(fbHost);return;
+      }
       var missing=s.items.some(function(it,i){return it.correct&&!sel[i];});
       var extra=s.items.some(function(it,i){return !it.correct&&sel[i];});
       if(!missing&&!extra){
@@ -3423,11 +3442,25 @@ var BUILD={
     var allSeen=rest.every(function(x){return st.seen&&st.seen[x.id];});   /* a lesson is ticked only when every screen, question and diagnostic was reached (user, 2026-10-12) */
     if(allSeen){done[n]=true;awardXp(s.id,s.xp&&s.xp.complete);}
     h.innerHTML='<div class="closewrap"><div class="big">'+(allSeen?'✓':'…')+'</div><h2>'+(allSeen?U('done',{n:doneCount(),N:NSEC}):U('lessonNotYet'))+'</h2>'+
-      (s.takeaway?'<p class="lead">'+T(s.takeaway)+'</p>':'')+progressDots()+
+      (s.takeaway?'<p class="lead">'+T(s.takeaway)+'</p>':'')+recallHtml(s.x_recall)+progressDots()+
       (sec.stamp?'<div class="stamp">'+T(sec.stamp)+'</div>':'')+'</div>';
     actions(h).appendChild(contBtn(T(s['continue'])||(n<NSEC?U('nextSection'):U('cont')),next));
   }
 };
+
+/* x_recall (user, 2026-11-28, SSP 2.2): bring back what the learner picked on an earlier multiselect (st.pick[from], saved with the
+   SCORM state). {from, heading, good, bad, allGood, someBad}: each pick with a tick and `good` (a right item) or a cross and `bad`;
+   then allGood or someBad. Nothing is shown when the learner has no saved pick (e.g. a review jump past the screen). */
+function recallHtml(r){
+  if(!r||!r.from)return '';
+  var src=(SCRIPT.screens||[]).filter(function(x){return x.id===r.from;})[0],p=st.pick&&st.pick[r.from];
+  if(!src||!src.items||!Array.isArray(p)||!p.length)return '';
+  var ok=0,li=p.map(function(i){var it=src.items[i];if(!it)return '';if(it.correct)ok++;
+    return '<li class="rc '+(it.correct?'rc-ok':'rc-no')+'"><span class="rc-k" aria-hidden="true">'+(it.correct?'✓':'✗')+'</span>'+icon(it.icon)+
+      '<span class="rc-t"><b>'+T(it.text)+'</b><span>'+T(it.correct?r.good:r.bad)+'</span></span></li>';}).join('');
+  var sum=T(ok===p.length?r.allGood:r.someBad);
+  return '<div class="recall" role="group" aria-label="'+strip(T(r.heading))+'"><h3>'+T(r.heading)+'</h3><ul>'+li+'</ul>'+(sum?'<p class="rc-sum">'+sum+'</p>':'')+'</div>';
+}
 
 function buildFromScript(){
   if(typeof adaptSchema2==='function')adaptSchema2(SCRIPT);
