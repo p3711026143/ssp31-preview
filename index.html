@@ -3447,7 +3447,10 @@ var BUILD={
     var sec=SCRIPT.module.sections.filter(function(x){return String(x.n)===String(s.section);})[0]||{},n=secIdx(s.section);
     var rest=(SCRIPT.screens||[]).filter(function(x){return String(x.section)===String(s.section)&&x.id!==s.id&&x.type!=='consequence';});   /* the result of a choice not taken is never required (evaluation 2026-10-14: a normal play-through left the lesson unticked) */
     var allSeen=rest.every(function(x){return st.seen&&st.seen[x.id];});   /* a lesson is ticked only when every screen, question and diagnostic was reached (user, 2026-10-12) */
-    if(allSeen){done[n]=true;awardXp(s.id,s.xp&&s.xp.complete);}
+    /* only a real lesson counts: a close in the closing part (section 'D', not in the sections list) fell back to slot 0 and
+       showed '9 of 8 done' (QA, 2026-11-29) */
+    var real=SECIDX[String(s.section)]!==undefined;
+    if(allSeen){if(real)done[n]=true;awardXp(s.id,s.xp&&s.xp.complete);}
     h.innerHTML='<div class="closewrap"><div class="big">'+(allSeen?'✓':'…')+'</div><h2>'+(allSeen?U('done',{n:doneCount(),N:NSEC}):U('lessonNotYet'))+'</h2>'+
       (s.takeaway?'<p class="lead">'+T(s.takeaway)+'</p>':'')+recallHtml(s.x_recall)+progressDots()+
       (sec.stamp?'<div class="stamp">'+T(sec.stamp)+'</div>':'')+'</div>';
